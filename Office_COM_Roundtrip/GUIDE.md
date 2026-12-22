@@ -1,0 +1,15 @@
+# Office COM Roundtrip v1.0.0
+Kiểm thử Microsoft Office COM trên Windows x64 (.NET Framework 4.8; Excel và PowerPoint desktop đã cài đặt, có bản quyền và được IT cho phép). Native WinForms, single EXE, không WebView2, không admin, không yêu cầu mạng từ app. Office có thể có yêu cầu riêng. EXE chưa ký số.
+
+1. Lưu công việc đang làm, đóng Excel/PowerPoint trước khi thử. Chọn file mẫu không có thông tin mật, được IT cho phép.
+2. Open / Read: chọn XLSX / XLS / CSV / PPT / PPTX, xem D1–D3. Chương trình mở read-only và đọc UsedRange/A1 hoặc Slides/Shapes; không hiển thị toàn bộ tài liệu.
+3. Save As / Verify: chọn tên khác chưa tồn tại, cùng phần mở rộng. Nguồn được mở lại read-only; chính Office COM lưu bản mới, không sao chép bytes bằng C#.
+4. Xem D4, D5/D6: mở lại bản lưu bằng Office COM và kiểm tra số sheet/slide. Không kiểm từng công thức, ký số, đối tượng, dữ liệu, layout hoặc nhãn bảo mật; cần mở bằng Office để kiểm tra trực quan.
+5. Nếu FAIL/WARN, ghi chặng và mã lỗi để trao đổi với IT. Không thử vượt quyền/chính sách, không hạ Protected View, không tắt NASCA, không chỉnh Registry/Trust Center, không yêu cầu admin. Nếu hộp thoại Office xuất hiện, hủy nếu không được phép. COM có thể chờ hộp thoại; không kill Office.
+6. CSV xuất UTF-8 bằng Excel; cách diễn giải ngày, số 0 đầu, dấu phân cách và ký tự có thể thay đổi; kiểm tra trước khi dùng. XLS/PPT cũ có thể chứa macro/tính năng cũ; chỉ dùng tài liệu tin cậy và được phép. AutomationSecurity=ForceDisable khi mở, khôi phục ngay; Excel XLM có thể vẫn yêu cầu xác nhận từ Office. Các chính sách bảo mật của Office vẫn áp dụng. Không đảm bảo Office không cập nhật dữ liệu ngoài đối với PowerPoint; thử trên PC offline với tài liệu mẫu không có liên kết ngoài.
+7. Không ghi đè file có sẵn. Nếu lưu lỗi mà Office đã tạo file đích, app không xóa; kiểm tra hoặc bỏ file đó thủ công khi được phép.
+
+## Tái build offline
+Chạy build.cmd trên Windows x64 có .NET Framework 4.x (mục tiêu máy đích 4.8). C# compiler Framework64 có sẵn, không tải SDK hay thư viện. File EXE trong dist. Tùy IT, chạy trên máy build được phép. Lệnh self-test: dist\Office_COM_Roundtrip_v1.0.0.exe --self-test (chỉ test định dạng và bảo vệ đường dẫn, không test COM). 
+## Ma trận nghiệm thu PC đích
+Mỗi 5 định dạng thử: D1 PASS -> D2 PASS -> D3 PASS -> D4 PASS -> D5/D6 PASS. Thử thêm đường dẫn tiếng Việt, hủy dialog, file đích đã tồn tại, file bị khóa/chính sách từ chối. Xác nhận nguồn không thay đổi và bản lưu mở đúng bằng Office. Không dùng file nghiệp vụ thật khi chưa được IT đồng ý.
