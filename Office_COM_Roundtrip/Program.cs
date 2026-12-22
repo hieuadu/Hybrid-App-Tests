@@ -6,18 +6,19 @@ using System.Windows.Forms;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Office COM Roundtrip")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace OfficeComRoundtrip {
     internal sealed class MainForm : Form {
         readonly Button open = new Button(), save = new Button();
         readonly TextBox log = new TextBox(), filename = new TextBox();
+        readonly ComboBox method = new ComboBox();
         readonly Label status = new Label();
         string source;
         bool busy, readOk;
         internal MainForm() {
-            Text = "Office COM Roundtrip v1.0.0";
+            Text = "Office COM Roundtrip v1.0.1";
             MinimumSize = new Size(740, 470);
             Size = new Size(860, 560);
             StartPosition = FormStartPosition.CenterScreen;
@@ -41,6 +42,8 @@ namespace OfficeComRoundtrip {
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
             open.Text = "Open / Read"; save.Text = "Save As / Verify"; save.Enabled = false;
             foreach (Button b in new [] {open, save}) { b.Size = new Size(165, 39); b.FlatStyle = FlatStyle.Flat; b.BackColor = Color.White; bar.Controls.Add(b); }
+            method.DropDownStyle = ComboBoxStyle.DropDownList; method.Width = 220;
+            method.Items.AddRange(new object[] { "E1 - SaveCopyAs", "E2 - SaveAs" }); method.SelectedIndex = 0; method.Enabled = false; bar.Controls.Add(method);
             layout.Controls.Add(bar, 0, 3);
             log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Both; log.WordWrap = true; log.Dock = DockStyle.Fill; log.BackColor = Color.White;
             log.Text = "Chọn file Office được phép thử. Không ghi đè nguồn hoặc file đích đã tồn tại.\r\n";
@@ -79,13 +82,15 @@ namespace OfficeComRoundtrip {
             busy = true; open.Enabled = false; save.Enabled = false;
             status.Text = dest == null ? "Đang đọc qua COM..." : "Đang lưu và mở lại qua COM...";
             string s = source;
+            bool useSaveAs = method.SelectedIndex == 1;
+            method.Enabled = false;
             Thread worker = new Thread(delegate() {
                 bool ok = true;
                 try {
                     OfficeCom.Run(s, dest, delegate(string line) {
                         if (line.StartsWith("FAIL") || line.StartsWith("WARN")) ok = false;
                         BeginInvoke((Action)delegate { Append(line); });
-                    });
+                    }, useSaveAs);
                 } catch (Exception e) {
                     ok = false;
                     BeginInvoke((Action)delegate { Append("FAIL | " + e.Message); });
@@ -95,6 +100,7 @@ namespace OfficeComRoundtrip {
                         busy = false; open.Enabled = true;
                         if (dest == null) readOk = pass;
                         save.Enabled = readOk;
+                        method.Enabled = readOk && (OfficeCom.Ext(source) == ".xlsx" || OfficeCom.Ext(source) == ".xls");
                         status.Text = pass ? (dest == null ? "Đã đọc — có thể Save As" : "Đã lưu và mở lại thành công") : "Có lỗi/cảnh báo — xem từng bước";
                     });
                 }
