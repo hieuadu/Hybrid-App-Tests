@@ -17,6 +17,7 @@ namespace OfficeComRoundtrip {
             if (!Supported(ext)) throw new InvalidOperationException("Định dạng không hỗ trợ.");
             if (!File.Exists(source)) throw new IOException("Không tìm thấy hoặc không có quyền truy cập file nguồn.");
             if (dest != null) {
+                if (!Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(dest)))) throw new IOException("Destination directory does not exist.");
                 if (Ext(dest) != ext) throw new InvalidOperationException("File đích phải cùng phần mở rộng.");
                 if (String.Equals(Path.GetFullPath(source), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Không được ghi đè file nguồn.");
@@ -83,15 +84,19 @@ namespace OfficeComRoundtrip {
                 return count + " slide; slide đầu: " + n + " shape";
             } finally { Release(cols); Release(rows); Release(shapes); Release(range); Release(item); Release(items); }
         }
-        internal static void Run(string source, string dest, Action<string> log) {
+        internal static void Run(string source, string dest, Action<string> log, bool useSaveAs = false) {
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 throw new InvalidOperationException("COM cần STA.");
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            Action<string> sink = log;
+            log = line => sink("" + line + "\r\nElapsed: " + timer.ElapsedMilliseconds + " ms");
             string stage = "Kiểm tra đường dẫn";
             bool excel = IsExcel(Ext(source)), canQuit = false, saved = false;
             object app = null, collection = null, doc = null;
             bool oldEvents = true, eventsSet = false;
             try {
                 Validate(source, dest);
+                log("INFO | Source: " + source + "\r\nDestination: " + (dest ?? "(read only)"));
                 // Refuse existing Office instances rather than altering their documents/settings.
                 string prog = excel ? "Excel.Application" : "PowerPoint.Application";
                 stage = "D1 — Khởi tạo " + prog;
@@ -128,10 +133,13 @@ namespace OfficeComRoundtrip {
                 Validate(source, dest); // reject existing output again just before save
                 string ext = Ext(source);
                 if (excel) {
-                    if (ext == ".csv")
-                        ((dynamic)doc).SaveAs(dest, 62, AddToMru:false, Local:true); // CSV UTF-8
+                    int format = ext == ".csv" ? 62 : ext == ".xls" ? 56 : 51;
+                    bool saveAs = ext == ".csv" || useSaveAs;
+                    log("INFO | " + (saveAs ? "E2 SaveAs" : "E1 SaveCopyAs") + "; ReadOnly=" + ((dynamic)doc).ReadOnly + "; source format=" + ((dynamic)doc).FileFormat + "; target format=" + (saveAs ? format.ToString() : "original"));
+                    if (saveAs)
+                        ((dynamic)doc).SaveAs(dest, format, AddToMru:false, Local:true);
                     else
-                        ((dynamic)doc).SaveCopyAs(dest); // original workbook format
+                        ((dynamic)doc).SaveCopyAs(dest);
                 } else {
                     ((dynamic)doc).SaveCopyAs(dest, ext == ".ppt" ? 1 : 24);
                 }
