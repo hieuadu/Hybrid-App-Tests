@@ -1,0 +1,10 @@
+vendor/
+Windows/vendor/
+Windows/web/
+Windows/bin/
+Windows/obj/
+Windows/dist/
+node_modules/
+sdk/
+webview2.zip
+tests/fixtures/

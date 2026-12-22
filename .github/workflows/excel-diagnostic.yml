@@ -1,0 +1,49 @@
+name: Excel Input Diagnostic
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Excel_Input_Diagnostic/**'
+      - '.github/workflows/excel-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: Excel_Input_Diagnostic
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned dependencies and fake fixture
+        run: ./prepare.ps1
+      - name: Syntax checks
+        run: |
+          node --check web/app.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check web/excel.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile single EXE x64
+        run: ./Windows/build.ps1
+      - name: Verify PE and resource embedding
+        run: |
+          dotnet run --project tests/verify_pe/verify.csproj -- Windows/dist/Excel_Input_Diagnostic.exe Windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Rename-Item Windows/dist/Excel_Input_Diagnostic.exe Excel_Input_Diagnostic_v1.1.0.exe
+          $exe = Get-Item Windows/dist/Excel_Input_Diagnostic_v1.1.0.exe
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          "$sha  $($exe.Name)  $($exe.Length) bytes" | Tee-Object -FilePath Windows/dist/SHA256.txt
+          Copy-Item GUIDE.md Windows/dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Excel_Input_Diagnostic_v1.1.0
+          path: Excel_Input_Diagnostic/Windows/dist/*
+          retention-days: 30
