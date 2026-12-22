@@ -1,4 +1,4 @@
-# Office COM Roundtrip v1.0.0
+# Office COM Roundtrip v1.0.1
 Kiểm thử Microsoft Office COM trên Windows x64 (.NET Framework 4.8; Excel và PowerPoint desktop đã cài đặt, có bản quyền và được IT cho phép). Native WinForms, single EXE, không WebView2, không admin, không yêu cầu mạng từ app. Office có thể có yêu cầu riêng. EXE chưa ký số.
 
 1. Lưu công việc đang làm, đóng Excel/PowerPoint trước khi thử. Chọn file mẫu không có thông tin mật, được IT cho phép.
@@ -10,6 +10,9 @@ Kiểm thử Microsoft Office COM trên Windows x64 (.NET Framework 4.8; Excel v
 7. Không ghi đè file có sẵn. Nếu lưu lỗi mà Office đã tạo file đích, app không xóa; kiểm tra hoặc bỏ file đó thủ công khi được phép.
 
 ## Tái build offline
-Chạy build.cmd trên Windows x64 có .NET Framework 4.x (mục tiêu máy đích 4.8). C# compiler Framework64 có sẵn, không tải SDK hay thư viện. File EXE trong dist. Tùy IT, chạy trên máy build được phép. Lệnh self-test: dist\Office_COM_Roundtrip_v1.0.0.exe --self-test (chỉ test định dạng và bảo vệ đường dẫn, không test COM). 
+Chạy build.cmd trên Windows x64 có .NET Framework 4.x (mục tiêu máy đích 4.8). C# compiler Framework64 có sẵn, không tải SDK hay thư viện. File EXE trong dist. Tùy IT, chạy trên máy build được phép. Lệnh self-test: dist\Office_COM_Roundtrip_v1.0.1.exe --self-test (chỉ test định dạng và bảo vệ đường dẫn, không test COM). 
 ## Ma trận nghiệm thu PC đích
 Mỗi 5 định dạng thử: D1 PASS -> D2 PASS -> D3 PASS -> D4 PASS -> D5/D6 PASS. Thử thêm đường dẫn tiếng Việt, hủy dialog, file đích đã tồn tại, file bị khóa/chính sách từ chối. Xác nhận nguồn không thay đổi và bản lưu mở đúng bằng Office. Không dùng file nghiệp vụ thật khi chưa được IT đồng ý.
+
+
+v1.0.1: XLSX/XLS: select E1 SaveCopyAs or E2 SaveAs before saving. Use distinct new destination names. No automatic fallback; stop if IT denies access. CSV always uses SaveAs. Logs contain local paths; redact before sharing.
