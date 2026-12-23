@@ -2,7 +2,7 @@ name: Video Compare bundled FFmpeg Windows x64
 on:
   push:
     branches: [video-compare-v1]
-    paths: ['.github/workflows/video-compare-bundled.yml']
+    paths: ['.github/workflows/video-compare-bundled.yml', 'VideoCompare/packaging/build-ffmpeg-win64.sh']
 permissions:
   contents: read
 jobs:
