@@ -1,0 +1,35 @@
+name: Video Compare Windows x64
+on:
+  push:
+    branches: [video-compare-v1]
+    paths:
+      - 'VideoCompare/**'
+      - '.github/workflows/video-compare-v1.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile x64
+        shell: pwsh
+        run: dotnet build VideoCompare/VideoCompare.csproj -c Release
+      - name: Package portable application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'VideoCompare/bin/Release/net48'
+          if (!(Test-Path "$out/Video_Compare_v1.0.exe")) { throw 'Missing executable' }
+          Copy-Item VideoCompare/README.md $out
+          New-Item "$out/ffmpeg" -ItemType Directory -Force | Out-Null
+          'Place the separately obtained IT-approved FFmpeg and FFprobe Windows x64 binaries here.' | Set-Content "$out/ffmpeg/README.txt"
+          Get-ChildItem $out -Recurse | Select-Object FullName,Length
+          Compress-Archive -Path "$out/*" -DestinationPath Video_Compare_Portable_v1.0.zip
+          Get-FileHash Video_Compare_Portable_v1.0.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Video_Compare_Portable_v1.0
+          path: Video_Compare_Portable_v1.0.zip
+          retention-days: 7
