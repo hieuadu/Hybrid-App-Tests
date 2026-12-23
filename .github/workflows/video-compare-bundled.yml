@@ -1,0 +1,88 @@
+name: Video Compare bundled FFmpeg Windows x64
+on:
+  push:
+    branches: [video-compare-v1]
+    paths: ['.github/workflows/video-compare-bundled.yml']
+permissions:
+  contents: read
+jobs:
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cross-compile minimal GPL FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nasm cmake pkg-config zip
+          bash VideoCompare/packaging/build-ffmpeg-win64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win64-binaries
+          path: ffmpeg-build/bin/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win64-corresponding-source
+          path: ffmpeg-build/corresponding-source.zip
+          retention-days: 7
+  package:
+    needs: ffmpeg
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win64-binaries
+          path: ffmpeg-bundle
+      - name: Compile application and test native tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build VideoCompare/VideoCompare.csproj -c Release
+          $out = 'VideoCompare/bin/Release/net48'
+          New-Item "$out/ffmpeg" -ItemType Directory -Force | Out-Null
+          Copy-Item ffmpeg-bundle/* "$out/ffmpeg/"
+          $ff = (Resolve-Path "$out/ffmpeg/ffmpeg.exe").Path
+          $fp = (Resolve-Path "$out/ffmpeg/ffprobe.exe").Path
+          & $ff -version
+          if ($LASTEXITCODE -ne 0) {throw 'ffmpeg startup failed'}
+          & $fp -version
+          if ($LASTEXITCODE -ne 0) {throw 'ffprobe startup failed'}
+          $enc = & $ff -encoders 2>&1 | Out-String
+          foreach ($name in 'libx264','libvpx','png') {if ($enc -notmatch $name) {throw "Missing encoder $name"}}
+          # Use runner's independent FFmpeg or bundled ffmpeg lavfi if available for fixture.
+          $systemFF = $ff
+          & $systemFF -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x180:r=24:d=2' -c:v libx264 -pix_fmt yuv420p 'sample one.mp4'
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture generation failed'}
+          Copy-Item "$env:WINDIR/Fonts/segoeui.ttf" font.ttf
+          'Condition A' | Set-Content label0.txt
+          & $ff -v error -y -i 'sample one.mp4' -i 'sample one.mp4' -filter_complex '[0:v]settb=expr=1/(24/1),setpts=N,setsar=1,format=yuv444p,pad=324:184:2:2:color=0x7b8794,pad=324:220:0:36:color=white,drawtext=fontfile=font.ttf:textfile=label0.txt:expansion=none:fontsize=24:fontcolor=black:x=(w-tw)/2:y=4[a];[1:v]settb=expr=1/(24/1),setpts=N,setsar=1,format=yuv444p,pad=324:220:2:38:color=white[b];[a][b]xstack=inputs=2:layout=0_0|332_0:fill=white:shortest=1,pad=656:220:0:0:color=white,scale=656:220:flags=lanczos,setsar=1,fps=24[out]' -map '[out]' -an -c:v libx264 -pix_fmt yuv420p 'comparison.mp4'
+          if ($LASTEXITCODE -ne 0) {throw 'Native montage failed'}
+          $result = (& $fp -v error -count_frames -show_streams -of json comparison.mp4) | ConvertFrom-Json
+          if ($result.streams[0].nb_read_frames -ne '48' -or $result.streams[0].width -ne 656 -or $result.streams[0].height -ne 220) {throw 'Incorrect output metadata'}
+          & $ff -v error -y -i comparison.mp4 -c:v libvpx -b:v 0 -crf 17 preview.webm
+          if ($LASTEXITCODE -ne 0) {throw 'VP8 preview failed'}
+          & $ff -v error -y -i preview.webm -vf 'select=eq(n\,16)' -frames:v 1 -update 1 frame.png
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path frame.png)) {throw 'PNG frame failed'}
+          @"
+          FFmpeg/FFprobe included as separate GPL executables.
+          No downloads or installation required. Extract the complete folder.
+          Corresponding source: Video_Compare_FFmpeg_Corresponding_Source.zip (provided alongside).
+          FFmpeg upstream: https://ffmpeg.org/
+          "@ | Set-Content "$out/ffmpeg/README.txt"
+          @"
+          Video Compare v1.0 bundled
+          Extract all files to one folder and start Video_Compare_v1.0.exe.
+          Windows x64; requires .NET Framework 4.8 and installed WebView2 Runtime.
+          FFmpeg and FFprobe are already inside ffmpeg/. No separate download required.
+          Native codec tools tested on Windows Server 2022. GUI not tested interactively.
+          "@ | Set-Content "$out/README.md"
+          Compress-Archive -Path "$out/*" -DestinationPath Video_Compare_Portable_Bundled_v1.0.zip
+          Get-FileHash Video_Compare_Portable_Bundled_v1.0.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Video_Compare_Portable_Bundled_v1.0
+          path: Video_Compare_Portable_Bundled_v1.0.zip
+          retention-days: 7
