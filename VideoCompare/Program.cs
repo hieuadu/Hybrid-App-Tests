@@ -44,7 +44,7 @@ public static class Engine {
  foreach(var c in clips)args.AddRange(new[]{"-noautorotate","-i",c.path});
  var f=new List<string>();var pos=new List<string>();
  for(int i=0;i<clips.Length;i++){
-  string chain="["+i+":v:0]setpts=PTS-STARTPTS,setsar=1,format=yuv444p,pad="+cw+":"+(a.height+2*s.border)+":"+s.border+":"+s.border+":color="+Color(s.borderColor);
+  string chain="["+i+":v:0]settb=expr=1/("+a.rate+"),setpts=N,setsar=1,format=yuv444p,pad="+cw+":"+(a.height+2*s.border)+":"+s.border+":"+s.border+":color="+Color(s.borderColor);
   if(s.labels){File.WriteAllText(Path.Combine(dir,"label"+i+".txt"),(s.names[i]??"").Replace("\r"," ").Replace("\n"," "),new UTF8Encoding(false));chain+=",pad="+cw+":"+ch+":0:"+(s.font+12)+":color="+Color(s.bg)+",drawtext=fontfile=font.ttf:textfile=label"+i+".txt:expansion=none:fontsize="+s.font+":fontcolor="+Color(s.text)+":x=(w-tw)/2:y=4";}
   f.Add(chain+"[v"+i+"]");pos.Add((i%s.cols*(cw+s.gap))+"_"+(i/s.cols*(ch+s.gap)));
  }
@@ -113,10 +113,9 @@ public class MainForm:Form {
  bool img=cmd=="image";using(var d=new SaveFileDialog{Filter=img?"PNG image|*.png":"MP4 video|*.mp4",DefaultExt=img?"png":"mp4",AddExtension=true,OverwritePrompt=true,FileName=img?"Comparison.png":"Comparison.mp4"}){if(d.ShowDialog(this)!=DialogResult.OK)return;string dest=d.FileName;if(list.Any(c=>string.Equals(c.path,dest,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot overwrite an input video.");
  string temp=Path.Combine(Path.GetDirectoryName(dest),".VideoCompare_"+Guid.NewGuid().ToString("N")+(img?".png":".mp4"));
  try{await Run(ffmpeg,Engine.Compose(list,s,cache,temp,false,img),list[0].duration);if(!File.Exists(temp)||new FileInfo(temp).Length==0)throw new Exception("Output empty.");var info=await Run(ffprobe,new[]{"-v","error","-show_streams","-show_format","-of","json",temp});var parsed=json.Deserialize<Dictionary<string,object>>(info);var streams=((System.Collections.IEnumerable)parsed["streams"]).Cast<object>().ToArray();var stream=(Dictionary<string,object>)streams[0];var size=Engine.OutputSize(list[0],s,false);if(Convert.ToInt32(stream["width"])!=size[0]||Convert.ToInt32(stream["height"])!=size[1]||streams.Length!=1||Convert.ToString(stream["codec_name"])!=(img?"png":"h264"))throw new Exception("FFprobe output verification failed.");
- if(!img){var fps=Engine.Rate(string.IsNullOrWhiteSpace(s.rate)?list[0].rate:s.rate);if(Math.Abs(Engine.Rate(Convert.ToString(stream["avg_frame_rate"]))-fps)>0.001||Math.Abs(Engine.Parse(Convert.ToString(stream["duration"],CultureInfo.InvariantCulture))-list[0].duration)>1/fps+0.003)throw new Exception("FFprobe FPS/duration mismatch.");}
+ if(!img){var fps=Engine.Rate(string.IsNullOrWhiteSpace(s.rate)?list[0].rate:s.rate);if(stream.ContainsKey("nb_frames") && Math.Abs(fps-list[0].fps)<0.00001 && Convert.ToInt32(stream["nb_frames"])!=list[0].frames)throw new Exception("FFprobe frame count mismatch.");if(Math.Abs(Engine.Rate(Convert.ToString(stream["avg_frame_rate"]))-fps)>0.001||Math.Abs(Engine.Parse(Convert.ToString(stream["duration"],CultureInfo.InvariantCulture))-list[0].duration)>1/fps+0.003)throw new Exception("FFprobe FPS/duration mismatch.");}
  if(cancelled)throw new Exception("Cancelled");if(File.Exists(dest))File.Replace(temp,dest,null);else File.Move(temp,dest);Send(new{type="done",message="Verified output: "+size[0]+" × "+size[1]+" — "+Path.GetFileName(dest)});
  }finally{if(File.Exists(temp))File.Delete(temp);}}}
- }
  [STAThread]public static void Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new MainForm());}
 }
 }
