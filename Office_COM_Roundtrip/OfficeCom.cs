@@ -9,7 +9,7 @@ namespace OfficeComRoundtrip {
             return ext == ".xlsx" || ext == ".xls" || ext == ".csv";
         }
         internal static bool Supported(string ext) {
-            return IsExcel(ext) || ext == ".ppt" || ext == ".pptx";
+            return IsExcel(ext) || ext == ".ppt" || ext == ".pptx" || ext == ".doc" || ext == ".docx" || ext == ".pdf" || ext == ".dwg" || ext == ".dxf";
         }
         internal static string Ext(string path) { return Path.GetExtension(path).ToLowerInvariant(); }
         internal static void Validate(string source, string dest) {
@@ -17,6 +17,7 @@ namespace OfficeComRoundtrip {
             if (!Supported(ext)) throw new InvalidOperationException("Định dạng không hỗ trợ.");
             if (!File.Exists(source)) throw new IOException("Không tìm thấy hoặc không có quyền truy cập file nguồn.");
             if (dest != null) {
+                if (ext == ".pdf") throw new InvalidOperationException("PDF Reader: COM save not supported.");
                 if (!Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(dest)))) throw new IOException("Destination directory does not exist.");
                 if (Ext(dest) != ext) throw new InvalidOperationException("File đích phải cùng phần mở rộng.");
                 if (String.Equals(Path.GetFullPath(source), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
@@ -87,13 +88,16 @@ namespace OfficeComRoundtrip {
         internal static void Run(string source, string dest, Action<string> log, bool useSaveAs = false) {
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 throw new InvalidOperationException("COM cần STA.");
+            string kind = Ext(source);
+            if (kind == ".doc" || kind == ".docx") { ExtraCom.RunWord(source, dest, log); return; }
+            if (kind == ".dwg" || kind == ".dxf") { ExtraCom.RunCad(source, dest, log); return; }
+            if (kind == ".pdf") { ExtraCom.RunPdf(source, dest, log); return; }
             var timer = System.Diagnostics.Stopwatch.StartNew();
             Action<string> sink = log;
             log = line => sink("" + line + "\r\nElapsed: " + timer.ElapsedMilliseconds + " ms");
             string stage = "Kiểm tra đường dẫn";
             bool excel = IsExcel(Ext(source)), canQuit = false, saved = false;
             object app = null, collection = null, doc = null;
-            bool oldEvents = true, eventsSet = false;
             try {
                 Validate(source, dest);
                 log("INFO | Source: " + source + "\r\nDestination: " + (dest ?? "(read only)"));
@@ -112,11 +116,6 @@ namespace OfficeComRoundtrip {
                 if ((int)((dynamic)collection).Count != 0)
                     throw new InvalidOperationException("Office đang có tài liệu mở. Hãy lưu và đóng trước khi thử.");
                 canQuit = true;
-                if (excel) {
-                    oldEvents = (bool)((dynamic)app).EnableEvents;
-                    ((dynamic)app).EnableEvents = false;
-                    eventsSet = true;
-                }
                 log("PASS | D1 — " + prog + " " + Convert.ToString(((dynamic)app).Version));
                 stage = "D2 — Mở nguồn read-only";
                 doc = Open(app, collection, source, excel);
@@ -162,7 +161,6 @@ namespace OfficeComRoundtrip {
                 else log("DỪNG | Không thử cơ chế thay thế hay thay đổi chính sách IT.");
             } finally {
                 try { Close(ref doc, excel); } catch (Exception e) { log("WARN | Không đóng được tài liệu: " + e.GetType().Name); }
-                if (eventsSet) try { ((dynamic)app).EnableEvents = oldEvents; } catch { log("WARN | Không khôi phục được EnableEvents."); }
                 if (canQuit && collection != null) {
                     try { if ((int)((dynamic)collection).Count == 0) ((dynamic)app).Quit(); }
                     catch { log("WARN | Không thoát được phiên Office; kiểm tra ứng dụng Office."); }

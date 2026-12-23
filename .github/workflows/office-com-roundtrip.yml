@@ -23,7 +23,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test path validation and verify x64 PE
         run: |
-          $p = 'dist/Office_COM_Roundtrip_v1.0.1.exe'
+          $p = 'dist/Office_COM_Roundtrip_v1.1.0.exe'
           $proc = Start-Process -FilePath (Resolve-Path $p) -ArgumentList '--self-test' -PassThru -Wait
           if ($proc.ExitCode -ne 0) { throw "Self-test failed: $($proc.ExitCode)" }
           $b = [IO.File]::ReadAllBytes((Resolve-Path $p))
@@ -34,6 +34,6 @@ jobs:
           Copy-Item GUIDE.md dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: Office_COM_Roundtrip_v1.0.1
+          name: Office_COM_Roundtrip_v1.1.0
           path: Office_COM_Roundtrip/dist/*
           retention-days: 30

@@ -7,6 +7,6 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist dist mkdir dist
-"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32manifest:app.manifest /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:Microsoft.CSharp.dll /out:dist\Office_COM_Roundtrip_v1.0.1.exe Program.cs OfficeCom.cs
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32manifest:app.manifest /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:Microsoft.CSharp.dll /out:dist\Office_COM_Roundtrip_v1.1.0.exe Program.cs OfficeCom.cs ExtraCom.cs
 if errorlevel 1 exit /b 1
 exit /b 0

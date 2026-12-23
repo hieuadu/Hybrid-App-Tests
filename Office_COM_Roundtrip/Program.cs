@@ -6,8 +6,8 @@ using System.Windows.Forms;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Office COM Roundtrip")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace OfficeComRoundtrip {
     internal sealed class MainForm : Form {
@@ -18,7 +18,7 @@ namespace OfficeComRoundtrip {
         string source;
         bool busy, readOk;
         internal MainForm() {
-            Text = "Office COM Roundtrip v1.0.1";
+            Text = "Office COM Roundtrip v1.1.0";
             MinimumSize = new Size(740, 470);
             Size = new Size(860, 560);
             StartPosition = FormStartPosition.CenterScreen;
@@ -33,9 +33,9 @@ namespace OfficeComRoundtrip {
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
             Controls.Add(layout);
-            var heading = new Label { Text = "Office COM · Open / Save As", Font = new Font("Segoe UI", 18, FontStyle.Bold), Dock = DockStyle.Fill, ForeColor = Color.FromArgb(27,42,66) };
+            var heading = new Label { Text = "Office / CAD · Open / Save As", Font = new Font("Segoe UI", 18, FontStyle.Bold), Dock = DockStyle.Fill, ForeColor = Color.FromArgb(27,42,66) };
             layout.Controls.Add(heading, 0, 0);
-            var hint = new Label { Text = "XLSX / XLS / CSV  ·  PPT / PPTX\r\nMở chỉ đọc, lưu bản mới qua Microsoft Office. Đóng Office trước khi thử.", Dock = DockStyle.Fill };
+            var hint = new Label { Text = "XLSX / XLS / CSV · PPT / PPTX · DOC / DOCX · PDF · DWG / DXF\r\nOffice: đóng trước khi thử. CADian: mở file mẫu read-only trước. PDF: chỉ xem.", Dock = DockStyle.Fill };
             layout.Controls.Add(hint, 0, 1);
             filename.ReadOnly = true; filename.Dock = DockStyle.Fill; filename.Text = "Chưa chọn file";
             layout.Controls.Add(filename, 0, 2);
@@ -53,11 +53,11 @@ namespace OfficeComRoundtrip {
             open.Click += SelectSource;
             save.Click += SelectDestination;
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
-                if (busy) { e.Cancel = true; MessageBox.Show(this, "Office đang xử lý. Nếu có hộp thoại Office, hãy xử lý hoặc hủy tại đó."); }
+                if (busy) { e.Cancel = true; MessageBox.Show(this, "Ứng dụng đang xử lý. Nếu có hộp thoại, hãy xử lý hoặc hủy tại đó."); }
             };
         }
         void SelectSource(object sender, EventArgs e) {
-            using (var d = new OpenFileDialog { Filter = "Office files (*.xlsx;*.xls;*.csv;*.ppt;*.pptx)|*.xlsx;*.xls;*.csv;*.ppt;*.pptx", CheckFileExists = true, Multiselect = false }) {
+            using (var d = new OpenFileDialog { Filter = "Supported files|*.xlsx;*.xls;*.csv;*.ppt;*.pptx;*.doc;*.docx;*.pdf;*.dwg;*.dxf", CheckFileExists = true, Multiselect = false }) {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 source = d.FileName; filename.Text = source; readOk = false;
                 log.Clear();
@@ -67,6 +67,7 @@ namespace OfficeComRoundtrip {
         void SelectDestination(object sender, EventArgs e) {
             if (!readOk) return;
             string ext = OfficeCom.Ext(source);
+            if ((ext == ".dwg" || ext == ".dxf") && MessageBox.Show(this, "Chỉ thử bản vẽ mẫu được phép, đang mở read-only trong CADian. SaveAs DWG có thể đổi phiên bản; DXF là Export. Không tiếp tục nếu quyền lưu bị từ chối.", "CADian diagnostic", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             if (ext == ".csv" && MessageBox.Show(this, "CSV sẽ được Excel lưu theo UTF-8, có thể thay đổi dấu phân cách, số 0 đầu, cách nhận dạng ngày và dữ liệu. Chỉ dùng file mẫu được phép. Tiếp tục?", "CSV", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             using (var d = new SaveFileDialog { Filter = ext.TrimStart('.').ToUpperInvariant() + " (*" + ext + ")|*" + ext, DefaultExt = ext.TrimStart('.'), AddExtension = true, OverwritePrompt = true, CheckPathExists = true, FileName = Path.GetFileNameWithoutExtension(source) + "_saved" + ext, InitialDirectory = Path.GetDirectoryName(source) }) {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -99,9 +100,9 @@ namespace OfficeComRoundtrip {
                     BeginInvoke((Action)delegate {
                         busy = false; open.Enabled = true;
                         if (dest == null) readOk = pass;
-                        save.Enabled = readOk;
+                        save.Enabled = readOk && OfficeCom.Ext(source) != ".pdf";
                         method.Enabled = readOk && (OfficeCom.Ext(source) == ".xlsx" || OfficeCom.Ext(source) == ".xls");
-                        status.Text = pass ? (dest == null ? "Đã đọc — có thể Save As" : "Đã lưu và mở lại thành công") : "Có lỗi/cảnh báo — xem từng bước";
+                        status.Text = pass ? (OfficeCom.Ext(source) == ".pdf" ? "Đã gửi yêu cầu mở PDF — xác nhận bằng mắt" : (dest == null ? "Đã đọc — có thể Save As" : ((OfficeCom.Ext(source) == ".dwg" || OfficeCom.Ext(source) == ".dxf") ? "CADian đã lưu — cần mở lại thủ công" : "Đã lưu và mở lại thành công"))) : "Có lỗi/cảnh báo — xem từng bước";
                     });
                 }
             });
@@ -118,15 +119,22 @@ namespace OfficeComRoundtrip {
                 string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(root);
                 try {
-                    foreach (string ext in new [] {".xlsx", ".xls", ".csv", ".ppt", ".pptx"}) {
+                    foreach (string ext in new [] {".xlsx", ".xls", ".csv", ".ppt", ".pptx", ".doc", ".docx", ".dxf", ".dwg", ".pdf"}) {
                         var src = Path.Combine(root, "source" + ext);
                         File.WriteAllText(src, "synthetic path-only test");
+                        if (ext == ".pdf") {
+                            OfficeCom.Validate(src, null);
+                            bool rejectPdf = false;
+                            try { OfficeCom.Validate(src, Path.Combine(root,"out.pdf")); } catch (InvalidOperationException) { rejectPdf = true; }
+                            if (!rejectPdf) return 5;
+                            continue;
+                        }
                         OfficeCom.Validate(src, Path.Combine(root, "out" + ext));
                         bool rejected = false;
                         try { OfficeCom.Validate(src, src); } catch (IOException) { rejected = true; }
                         if (!rejected || !OfficeCom.Supported(ext)) return 1;
                         rejected = false;
-                        try { OfficeCom.Validate(src, Path.Combine(root,"wrong.docx")); } catch (InvalidOperationException) { rejected = true; }
+                        try { OfficeCom.Validate(src, Path.Combine(root,"wrong.txt")); } catch (InvalidOperationException) { rejected = true; }
                         if (!rejected) return 2;
                         var existing = Path.Combine(root,"exists" + ext);
                         File.WriteAllText(existing,"existing");
@@ -134,7 +142,7 @@ namespace OfficeComRoundtrip {
                         try { OfficeCom.Validate(src,existing); } catch (IOException) { rejected = true; }
                         if (!rejected || File.ReadAllText(existing) != "existing") return 3;
                     }
-                    return OfficeCom.Supported(".docx") ? 4 : 0;
+                    return OfficeCom.Supported(".txt") ? 4 : 0;
                 } finally { Directory.Delete(root, true); }
             }
             Application.EnableVisualStyles();
