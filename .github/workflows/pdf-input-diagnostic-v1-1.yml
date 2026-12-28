@@ -1,0 +1,48 @@
+name: PDF Input Diagnostic v1.1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'PDF_Input_Diagnostic_v1.1/**'
+      - '.github/workflows/pdf-input-diagnostic-v1-1.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: PDF_Input_Diagnostic_v1.1
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile single EXE x86 and x64
+        run: |
+          New-Item -ItemType Directory -Path dist -Force
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          foreach ($arch in @('x64','x86')) {
+            $p = "dist/PDF_Input_Diagnostic_v1.1_$arch.exe"
+            & $csc /nologo /target:winexe "/platform:$arch" /optimize+ /codepage:65001 "/out:$p" /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll Program.cs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Run fixture and UI construction checks; verify PE
+        run: |
+          foreach ($arch in @('x64','x86')) {
+            $p = "dist/PDF_Input_Diagnostic_v1.1_$arch.exe"
+            foreach ($arg in @('--self-test','--ui-check')) {
+              $proc = Start-Process -FilePath (Resolve-Path $p) -ArgumentList $arg -Wait -PassThru
+              if ($proc.ExitCode -ne 0) { throw "$arch $arg failed: $($proc.ExitCode)" }
+            }
+            $b = [IO.File]::ReadAllBytes((Resolve-Path $p))
+            $pe = [BitConverter]::ToInt32($b,0x3c)
+            $expected = if ($arch -eq 'x64') { 0x8664 } else { 0x014c }
+            if ([BitConverter]::ToUInt16($b,$pe+4) -ne $expected) { throw "Wrong architecture $arch" }
+            "$((Get-FileHash $p -Algorithm SHA256).Hash)  $((Get-Item $p).Name)  $((Get-Item $p).Length) bytes" | Tee-Object -FilePath dist/SHA256.txt -Append
+          }
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF_Input_Diagnostic_v1.1
+          path: PDF_Input_Diagnostic_v1.1/dist/*
+          retention-days: 30
