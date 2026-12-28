@@ -1,0 +1,38 @@
+name: PDF Input Diagnostic
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'PDF_Input_Diagnostic/**'
+      - '.github/workflows/pdf-input-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: PDF_Input_Diagnostic
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile x64 single EXE
+        run: |
+          cmd /c build.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Self-test and verify PE
+        run: |
+          $p = 'dist/PDF_Input_Diagnostic_v1.0.exe'
+          $proc = Start-Process -FilePath (Resolve-Path $p) -ArgumentList '--self-test' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Self-test failed: $($proc.ExitCode)" }
+          $b = [IO.File]::ReadAllBytes((Resolve-Path $p))
+          $pe = [BitConverter]::ToInt32($b,0x3c)
+          if ([BitConverter]::ToUInt16($b,$pe+4) -ne 0x8664) { throw 'Not x64' }
+          "$((Get-FileHash $p -Algorithm SHA256).Hash)  $((Get-Item $p).Name)  $((Get-Item $p).Length) bytes" | Tee-Object -FilePath dist/SHA256.txt
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF_Input_Diagnostic_v1.0
+          path: PDF_Input_Diagnostic/dist/*
+          retention-days: 30
